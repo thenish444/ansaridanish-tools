@@ -50,15 +50,17 @@ MAIL_FROM=
 ENV
 fi
 
-# The app containers run as uid 1001.
-chown -R 1001:1001 data
-
-docker compose pull -q
-docker compose up -d --remove-orphans
-[ "$caddy_changed" = 1 ] && docker compose restart caddy || true
-docker image prune -f >/dev/null
-
 if [ ! -f /etc/cron.d/tools-update ]; then
   echo "*/10 * * * * root $DIR/setup.sh >> /var/log/tools-update.log 2>&1" > /etc/cron.d/tools-update
 fi
+
+# The app containers run as uid 1001.
+chown -R 1001:1001 data
+
+# Until every image is published, pull or start can fail; cron retries every 10 minutes.
+docker compose pull -q || echo "tools: some images are not available yet"
+docker compose up -d --remove-orphans || echo "tools: not all services started yet; will retry"
+[ "$caddy_changed" = 1 ] && docker compose restart caddy || true
+docker image prune -f >/dev/null
+
 echo "tools: up to date $(date -u +%FT%TZ)"
