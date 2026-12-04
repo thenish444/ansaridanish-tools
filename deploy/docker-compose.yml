@@ -1,0 +1,63 @@
+# tools.ansaridanish.com: the portal plus four tools behind one Caddy reverse proxy.
+# Secrets and settings come from /opt/tools/.env (created once by setup.sh; never committed).
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [portal]
+
+  portal:
+    image: ghcr.io/thenish444/ansaridanish-tools-portal:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      TOOLS_DATA_ROOT: /tools-data
+    volumes:
+      - ./data/portal:/data
+      - ./data:/tools-data:ro
+
+  studio:
+    image: ghcr.io/thenish444/ai-ad-creative-studio:latest
+    restart: unless-stopped
+    environment: &hosted
+      HOSTED: "1"
+      DATA_DIR: /data
+      PORTAL_INTERNAL_URL: http://portal:3000
+      PORTAL_PUBLIC_URL: ${PORTAL_URL}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      PROXY_SECRET: ${PROXY_SECRET}
+      RETENTION_DAYS: ${RETENTION_DAYS:-7}
+      MAX_PARALLEL_IMAGES: "3"
+      MAX_PARALLEL_VIDEOS: "2"
+    volumes: ["./data/studio:/data"]
+
+  feed:
+    image: ghcr.io/thenish444/product-feed-optimizer:latest
+    restart: unless-stopped
+    environment:
+      <<: *hosted
+      HOSTED_MAX_PRODUCTS: "300"
+      PUBLIC_URL: https://feed.${TOOLS_DOMAIN}
+    volumes: ["./data/feed:/data"]
+
+  analytics:
+    image: ghcr.io/thenish444/ads-analytics-hub:latest
+    restart: unless-stopped
+    environment:
+      <<: *hosted
+      CACHE_MINUTES: "15"
+
+  analyzer:
+    image: ghcr.io/thenish444/ai-ad-creative-analyzer:latest
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

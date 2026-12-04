@@ -1,0 +1,8 @@
+#cloud-config
+# Paste into Azure → Create VM → Advanced → Custom data. Installs and starts everything on first boot.
+package_update: true
+packages: [curl, openssl]
+runcmd:
+  - mkdir -p /opt/tools
+  - curl -fsSL https://raw.githubusercontent.com/thenish444/ansaridanish-tools/main/deploy/setup.sh -o /opt/tools/setup.sh
+  - bash /opt/tools/setup.sh >> /var/log/tools-update.log 2>&1

@@ -1,0 +1,68 @@
+# Portal on {$TOOLS_DOMAIN}; each tool on <tool>.{$TOOLS_DOMAIN}.
+# Every tool request is checked by the portal first (forward_auth). On success the portal returns the user's id,
+# which is passed to the tool together with a shared secret so the tool knows the request came through here.
+{
+	email {$ACME_EMAIL}
+}
+
+(gate) {
+	# route keeps this order: drop anything the browser sent in these headers, then ask the portal.
+	route {
+		request_header -X-User-Id
+		request_header -X-User-Email
+		request_header -X-User-Name
+		request_header -X-Tools-Proxy
+		forward_auth portal:3000 {
+			uri /internal/verify
+			copy_headers X-User-Id X-User-Email X-User-Name
+		}
+	}
+}
+
+# /__account/* on a tool's host is the portal's /api/account/* (status bar, analyzer keys). The portal checks the cookie itself.
+(account) {
+	handle_path /__account/* {
+		rewrite * /api/account{uri}
+		reverse_proxy portal:3000
+	}
+}
+
+(tool) {
+	encode zstd gzip
+	header -Server
+	import account
+	handle {
+		import gate
+		reverse_proxy {args[0]} {
+			header_up X-Tools-Proxy {$PROXY_SECRET}
+			transport http {
+				read_timeout 10m
+				write_timeout 10m
+			}
+		}
+	}
+}
+
+{$TOOLS_DOMAIN} {
+	encode zstd gzip
+	header -Server
+	@internal path /internal/*
+	respond @internal 404
+	reverse_proxy portal:3000
+}
+
+studio.{$TOOLS_DOMAIN} {
+	import tool studio:3000
+}
+
+feed.{$TOOLS_DOMAIN} {
+	import tool feed:3000
+}
+
+analytics.{$TOOLS_DOMAIN} {
+	import tool analytics:3000
+}
+
+analyzer.{$TOOLS_DOMAIN} {
+	import tool analyzer:80
+}
