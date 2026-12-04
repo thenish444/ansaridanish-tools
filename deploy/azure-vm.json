@@ -1,0 +1,101 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "tools.ansaridanish.com: one Ubuntu VM that installs and runs the tools portal and four tools on first boot (deploy/setup.sh)."
+  },
+  "parameters": {
+    "vmName": { "type": "string", "defaultValue": "tools-vm" },
+    "vmSize": { "type": "string", "defaultValue": "Standard_B2als_v2", "metadata": { "description": "2 vCPU, 4 GB RAM." } },
+    "adminUsername": { "type": "string", "defaultValue": "danish" },
+    "adminSshPublicKey": { "type": "string", "metadata": { "description": "SSH public key for the admin user. Password sign-in is turned off; use Run command or Reset password in the portal if you have no key." } },
+    "osDiskSizeGB": { "type": "int", "defaultValue": 64 }
+  },
+  "variables": {
+    "location": "[resourceGroup().location]",
+    "prefix": "[parameters('vmName')]",
+    "cloudInit": "#cloud-config\npackage_update: true\npackages: [curl, openssl]\nruncmd:\n  - mkdir -p /opt/tools\n  - curl -fsSL https://raw.githubusercontent.com/thenish444/ansaridanish-tools/main/deploy/setup.sh -o /opt/tools/setup.sh\n  - bash /opt/tools/setup.sh >> /var/log/tools-update.log 2>&1\n"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "[concat(variables('prefix'), '-nsg')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "securityRules": [
+          { "name": "http", "properties": { "priority": 100, "direction": "Inbound", "access": "Allow", "protocol": "Tcp", "sourceAddressPrefix": "*", "sourcePortRange": "*", "destinationAddressPrefix": "*", "destinationPortRange": "80" } },
+          { "name": "https", "properties": { "priority": 110, "direction": "Inbound", "access": "Allow", "protocol": "*", "sourceAddressPrefix": "*", "sourcePortRange": "*", "destinationAddressPrefix": "*", "destinationPortRange": "443" } }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-09-01",
+      "name": "[concat(variables('prefix'), '-vnet')]",
+      "location": "[variables('location')]",
+      "properties": {
+        "addressSpace": { "addressPrefixes": ["10.20.0.0/24"] },
+        "subnets": [{ "name": "default", "properties": { "addressPrefix": "10.20.0.0/24" } }]
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "[concat(variables('prefix'), '-ip')]",
+      "location": "[variables('location')]",
+      "sku": { "name": "Standard" },
+      "properties": { "publicIPAllocationMethod": "Static" }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "[concat(variables('prefix'), '-nic')]",
+      "location": "[variables('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', concat(variables('prefix'), '-vnet'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('prefix'), '-ip'))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', concat(variables('prefix'), '-nsg'))]"
+      ],
+      "properties": {
+        "networkSecurityGroup": { "id": "[resourceId('Microsoft.Network/networkSecurityGroups', concat(variables('prefix'), '-nsg'))]" },
+        "ipConfigurations": [{
+          "name": "ipconfig1",
+          "properties": {
+            "subnet": { "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', concat(variables('prefix'), '-vnet'), 'default')]" },
+            "publicIPAddress": { "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat(variables('prefix'), '-ip'))]" },
+            "privateIPAllocationMethod": "Dynamic"
+          }
+        }]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-03-01",
+      "name": "[parameters('vmName')]",
+      "location": "[variables('location')]",
+      "dependsOn": ["[resourceId('Microsoft.Network/networkInterfaces', concat(variables('prefix'), '-nic'))]"],
+      "properties": {
+        "hardwareProfile": { "vmSize": "[parameters('vmSize')]" },
+        "osProfile": {
+          "computerName": "[parameters('vmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "customData": "[base64(variables('cloudInit'))]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": { "publicKeys": [{ "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]", "keyData": "[parameters('adminSshPublicKey')]" }] }
+          }
+        },
+        "storageProfile": {
+          "imageReference": { "publisher": "Canonical", "offer": "ubuntu-24_04-lts", "sku": "server", "version": "latest" },
+          "osDisk": { "createOption": "FromImage", "diskSizeGB": "[parameters('osDiskSizeGB')]", "managedDisk": { "storageAccountType": "StandardSSD_LRS" }, "deleteOption": "Delete" }
+        },
+        "networkProfile": { "networkInterfaces": [{ "id": "[resourceId('Microsoft.Network/networkInterfaces', concat(variables('prefix'), '-nic'))]", "properties": { "deleteOption": "Delete" } }] },
+        "diagnosticsProfile": { "bootDiagnostics": { "enabled": true } }
+      }
+    }
+  ],
+  "outputs": {
+    "publicIp": { "type": "string", "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', concat(variables('prefix'), '-ip'))).ipAddress]" }
+  }
+}
