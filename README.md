@@ -43,6 +43,11 @@ The shared code is in `hosted/` (copied into each tool as `src/lib/hosted.ts` an
 
 ## Server
 
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fthenish444%2Fansaridanish-tools%2Fmain%2Fdeploy%2Fazure-vm.json)
+
+The button creates the VM (B2als_v2, Ubuntu 24.04, 64 GB Standard SSD, static IP, ports 80/443 open) with setup on first boot. Choose a new resource group in Central India, then **Review + create**; the review page shows the price.
+
+
 Any Ubuntu 22.04/24.04 VM with 2 vCPU and 4 GB RAM works (Azure B2als_v2 in Central India). Open ports 80 and 443.
 
 1. Point DNS at the server's IP. Use **DNS only**, not proxied, so Caddy can get certificates:
