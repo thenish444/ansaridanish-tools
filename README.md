@@ -1,5 +1,14 @@
 # tools.ansaridanish.com
 
+**Try four free marketing tools in your browser.**
+
+This is the sign-in portal for the hosted test versions of my four open-source marketing tools. If you just want to use a tool, start at https://tools.ansaridanish.com. If you want to run one yourself without limits, use that tool's own repository linked below.
+
+For developers: this repo is the portal and deployment setup, not a standalone product.
+
+By [Mohd Danish](https://ansaridanish.com), Head of Performance Marketing. Free and open source, MIT licence.
+
+
 The hosted test version of four open-source marketing tools, behind one sign-in:
 
 | Tool | Address | Source |
@@ -101,4 +110,4 @@ DEV_LOGIN=1 SESSION_SECRET=dev MASTER_KEY=$(openssl rand -hex 32) INTERNAL_TOKEN
 
 ## License
 
-[MIT](LICENSE) © Danish Ansari
+[MIT](LICENSE) © Mohd Danish
